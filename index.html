@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>StudyFlow — To Do List สำหรับนักศึกษา</title>
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=Noto+Sans+Thai:wght@300;400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <div class="glow-orb2"></div>
+  <div class="container">
+
+    <header>
+      <div class="logo">
+        <div class="logo-dot"></div>
+        StudyFlow
+      </div>
+      <h1>Task Manager</h1>
+      <p class="subtitle">จัดการงานและการบ้านของคุณอย่างมีประสิทธิภาพ</p>
+    </header>
+
+    <!-- Progress -->
+    <div class="progress-wrap">
+      <div class="progress-header">
+        <span class="progress-label">ความคืบหน้า</span>
+        <span class="progress-pct" id="progressPct">0%</span>
+      </div>
+      <div class="progress-bar">
+        <div class="progress-fill" id="progressFill" style="width:0%"></div>
+      </div>
+    </div>
+
+    <!-- Stats -->
+    <div class="stats">
+      <div class="stat-chip"><div class="dot dot-all"></div> ทั้งหมด: <strong id="statAll">0</strong></div>
+      <div class="stat-chip"><div class="dot dot-done"></div> เสร็จแล้ว: <strong id="statDone">0</strong></div>
+      <div class="stat-chip"><div class="dot dot-urgent"></div> เร่งด่วน: <strong id="statUrgent">0</strong></div>
+    </div>
+
+    <!-- Add Task -->
+    <div class="add-section">
+      <div class="add-top">
+        <input type="text" id="taskInput" placeholder="เพิ่มงานใหม่... เช่น ส่งรายงาน, อ่านหนังสือสอบ" maxlength="120">
+        <button class="btn-add" onclick="addTask()">+ เพิ่ม</button>
+      </div>
+      <div class="add-meta">
+        <select id="subjectSelect">
+          <option value="">📚 วิชา (ไม่ระบุ)</option>
+          <option value="คณิตศาสตร์">📐 คณิตศาสตร์</option>
+          <option value="ภาษาอังกฤษ">🌐 ภาษาอังกฤษ</option>
+          <option value="ฟิสิกส์">⚗️ ฟิสิกส์</option>
+          <option value="เคมี">🧪 เคมี</option>
+          <option value="ชีววิทยา">🧬 ชีววิทยา</option>
+          <option value="คอมพิวเตอร์">💻 คอมพิวเตอร์</option>
+          <option value="ประวัติศาสตร์">📜 ประวัติศาสตร์</option>
+          <option value="เศรษฐศาสตร์">📊 เศรษฐศาสตร์</option>
+          <option value="โปรเจกต์">🎯 โปรเจกต์</option>
+          <option value="อื่นๆ">📌 อื่นๆ</option>
+        </select>
+        <select id="prioritySelect">
+          <option value="medium">🔶 ปานกลาง</option>
+          <option value="high">🔴 เร่งด่วน</option>
+          <option value="low">🟢 ไม่เร่ง</option>
+        </select>
+        <input type="date" id="dateInput">
+      </div>
+    </div>
+
+    <!-- Filters -->
+    <div class="filters">
+      <button class="filter-btn active" onclick="setFilter('all', this)">ทั้งหมด</button>
+      <button class="filter-btn" onclick="setFilter('pending', this)">ยังไม่เสร็จ</button>
+      <button class="filter-btn" onclick="setFilter('done', this)">เสร็จแล้ว</button>
+      <button class="filter-btn" onclick="setFilter('high', this)">🔴 เร่งด่วน</button>
+      <button class="filter-btn" onclick="setFilter('overdue', this)">⚠️ เกินกำหนด</button>
+    </div>
+
+    <!-- Tasks -->
+    <div class="tasks" id="taskList"></div>
+
+  </div>
+
+  <script src="script.js"></script>
+</body>
+</html>
