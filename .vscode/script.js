@@ -25,12 +25,13 @@ import {
 // ===== Firebase Config =====
 // ⚠️ ใส่ค่าจาก Firebase Console ของคุณตรงนี้
 const firebaseConfig = {
-  apiKey: "ใส่ค่า apiKey ของคุณ",
-  authDomain: "ใส่ค่า authDomain ของคุณ",
-  projectId: "ใส่ค่า projectId ของคุณ",
-  storageBucket: "ใส่ค่า storageBucket ของคุณ",
-  messagingSenderId: "ใส่ค่า messagingSenderId ของคุณ",
-  appId: "ใส่ค่า appId ของคุณ"
+  apiKey: "AIzaSyAY3JsqwFz6D6Oo6W4CRmc6IQud3O45-WA",
+  authDomain: "lowpass-a1e08.firebaseapp.com",
+  projectId: "lowpass-a1e08",
+  storageBucket: "lowpass-a1e08.firebasestorage.app",
+  messagingSenderId: "355343451064",
+  appId: "1:355343451064:web:67ca4082499a40b0af054d",
+  measurementId: "G-X6FQWEPE01"
 };
 
 const app  = initializeApp(firebaseConfig);
