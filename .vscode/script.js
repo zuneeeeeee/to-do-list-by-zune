@@ -1,73 +1,189 @@
-let tasks = JSON.parse(localStorage.getItem('studyflow_tasks') || '[]');
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+import {
+  getAuth,
+  onAuthStateChanged,
+  signInWithEmailAndPassword,
+  createUserWithEmailAndPassword,
+  signInWithPopup,
+  GoogleAuthProvider,
+  signOut
+} from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
+import {
+  getFirestore,
+  collection,
+  addDoc,
+  getDocs,
+  updateDoc,
+  deleteDoc,
+  doc,
+  query,
+  where,
+  orderBy,
+  onSnapshot
+} from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+
+// ===== Firebase Config =====
+// ⚠️ ใส่ค่าจาก Firebase Console ของคุณตรงนี้
+const firebaseConfig = {
+  apiKey: "ใส่ค่า apiKey ของคุณ",
+  authDomain: "ใส่ค่า authDomain ของคุณ",
+  projectId: "ใส่ค่า projectId ของคุณ",
+  storageBucket: "ใส่ค่า storageBucket ของคุณ",
+  messagingSenderId: "ใส่ค่า messagingSenderId ของคุณ",
+  appId: "ใส่ค่า appId ของคุณ"
+};
+
+const app  = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db   = getFirestore(app);
+const googleProvider = new GoogleAuthProvider();
+
+// ===== State =====
+let currentUser = null;
+let tasks = [];
 let currentFilter = 'all';
+let unsubscribe = null;
 
-function save() {
-  localStorage.setItem('studyflow_tasks', JSON.stringify(tasks));
-}
+// ===== Auth UI =====
+let authMode = 'login';
 
-function formatDate(d) {
-  if (!d) return null;
-  const [y, m, day] = d.split('-');
-  return `${day}/${m}/${y}`;
-}
+window.switchTab = function(mode) {
+  authMode = mode;
+  document.getElementById('tabLogin').classList.toggle('active', mode === 'login');
+  document.getElementById('tabRegister').classList.toggle('active', mode === 'register');
+  document.getElementById('btnEmailAuth').textContent = mode === 'login' ? 'เข้าสู่ระบบ' : 'สมัครสมาชิก';
+  hideError();
+};
 
-function isOverdue(task) {
-  if (!task.date || task.done) return false;
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const [y, m, d] = task.date.split('-');
-  const td = new Date(y, m - 1, d);
-  return td < today;
-}
-
-function addTask() {
-  const text = document.getElementById('taskInput').value.trim();
-  if (!text) {
-    document.getElementById('taskInput').focus();
-    return;
+window.handleEmailAuth = async function() {
+  const email    = document.getElementById('authEmail').value.trim();
+  const password = document.getElementById('authPassword').value;
+  if (!email || !password) return showError('กรุณากรอกอีเมลและรหัสผ่าน');
+  try {
+    if (authMode === 'login') {
+      await signInWithEmailAndPassword(auth, email, password);
+    } else {
+      await createUserWithEmailAndPassword(auth, email, password);
+    }
+  } catch (e) {
+    showError(friendlyError(e.code));
   }
+};
 
-  const task = {
-    id: Date.now(),
-    text,
-    subject: document.getElementById('subjectSelect').value,
-    priority: document.getElementById('prioritySelect').value,
-    date: document.getElementById('dateInput').value,
-    done: false,
-    created: new Date().toISOString(),
+window.handleGoogleLogin = async function() {
+  try {
+    await signInWithPopup(auth, googleProvider);
+  } catch (e) {
+    showError(friendlyError(e.code));
+  }
+};
+
+window.handleLogout = async function() {
+  if (unsubscribe) unsubscribe();
+  await signOut(auth);
+};
+
+function showError(msg) {
+  const el = document.getElementById('authError');
+  el.textContent = msg;
+  el.style.display = 'block';
+}
+
+function hideError() {
+  document.getElementById('authError').style.display = 'none';
+}
+
+function friendlyError(code) {
+  const map = {
+    'auth/user-not-found':      'ไม่พบบัญชีนี้ กรุณาสมัครสมาชิกก่อน',
+    'auth/wrong-password':      'รหัสผ่านไม่ถูกต้อง',
+    'auth/email-already-in-use':'อีเมลนี้มีผู้ใช้แล้ว',
+    'auth/invalid-email':       'รูปแบบอีเมลไม่ถูกต้อง',
+    'auth/weak-password':       'รหัสผ่านต้องมีอย่างน้อย 6 ตัวอักษร',
+    'auth/popup-closed-by-user':'ปิด popup ก่อนเสร็จ ลองใหม่อีกครั้ง',
+    'auth/invalid-credential':  'อีเมลหรือรหัสผ่านไม่ถูกต้อง',
   };
+  return map[code] || 'เกิดข้อผิดพลาด กรุณาลองใหม่';
+}
 
-  tasks.unshift(task);
-  save();
+// ===== Auth State =====
+onAuthStateChanged(auth, user => {
+  currentUser = user;
+  if (user) {
+    document.getElementById('authScreen').style.display = 'none';
+    document.getElementById('appScreen').style.display  = 'block';
+    document.getElementById('userName').textContent = user.displayName || user.email;
+    if (user.photoURL) {
+      const av = document.getElementById('userAvatar');
+      av.src = user.photoURL;
+      av.style.display = 'block';
+    }
+    const today = new Date().toISOString().split('T')[0];
+    document.getElementById('dateInput').value = today;
+    listenTasks();
+  } else {
+    document.getElementById('authScreen').style.display = 'flex';
+    document.getElementById('appScreen').style.display  = 'none';
+    tasks = [];
+    render();
+  }
+});
 
+// ===== Firestore =====
+function listenTasks() {
+  if (unsubscribe) unsubscribe();
+  const q = query(
+    collection(db, 'tasks'),
+    where('uid', '==', currentUser.uid),
+    orderBy('created', 'desc')
+  );
+  unsubscribe = onSnapshot(q, snapshot => {
+    tasks = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+    render();
+  });
+}
+
+window.addTask = async function() {
+  const text = document.getElementById('taskInput').value.trim();
+  if (!text) { document.getElementById('taskInput').focus(); return; }
+  const task = {
+    uid:      currentUser.uid,
+    text,
+    subject:  document.getElementById('subjectSelect').value,
+    priority: document.getElementById('prioritySelect').value,
+    date:     document.getElementById('dateInput').value,
+    done:     false,
+    created:  new Date().toISOString()
+  };
+  await addDoc(collection(db, 'tasks'), task);
   document.getElementById('taskInput').value = '';
   document.getElementById('subjectSelect').value = '';
   document.getElementById('prioritySelect').value = 'medium';
-  document.getElementById('dateInput').value = '';
+  document.getElementById('dateInput').value = new Date().toISOString().split('T')[0];
+};
 
-  render();
-}
-
-function toggleDone(id) {
+window.toggleDone = async function(id) {
   const t = tasks.find(t => t.id === id);
-  if (t) {
-    t.done = !t.done;
-    save();
-    render();
-  }
-}
+  if (t) await updateDoc(doc(db, 'tasks', id), { done: !t.done });
+};
 
-function deleteTask(id) {
-  tasks = tasks.filter(t => t.id !== id);
-  save();
-  render();
-}
+window.deleteTask = async function(id) {
+  await deleteDoc(doc(db, 'tasks', id));
+};
 
-function setFilter(f, btn) {
+// ===== Filter =====
+window.setFilter = function(f, btn) {
   currentFilter = f;
   document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
   btn.classList.add('active');
   render();
+};
+
+function isOverdue(task) {
+  if (!task.date || task.done) return false;
+  const today = new Date(); today.setHours(0,0,0,0);
+  const [y, m, d] = task.date.split('-');
+  return new Date(y, m-1, d) < today;
 }
 
 function getFiltered() {
@@ -80,43 +196,37 @@ function getFiltered() {
   });
 }
 
-function escHtml(s) {
-  return s
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+function formatDate(d) {
+  if (!d) return null;
+  const [y, m, day] = d.split('-');
+  return `${day}/${m}/${y}`;
 }
 
+function escHtml(s) {
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+// ===== Render =====
 function render() {
-  const list = document.getElementById('taskList');
+  const list     = document.getElementById('taskList');
   const filtered = getFiltered();
 
-  // Update stats
   const total  = tasks.length;
   const done   = tasks.filter(t => t.done).length;
   const urgent = tasks.filter(t => t.priority === 'high' && !t.done).length;
-
   document.getElementById('statAll').textContent    = total;
   document.getElementById('statDone').textContent   = done;
   document.getElementById('statUrgent').textContent = urgent;
 
-  // Update progress bar
   const pct = total ? Math.round((done / total) * 100) : 0;
-  document.getElementById('progressPct').textContent   = pct + '%';
-  document.getElementById('progressFill').style.width  = pct + '%';
+  document.getElementById('progressPct').textContent  = pct + '%';
+  document.getElementById('progressFill').style.width = pct + '%';
 
-  // Empty state
   if (!filtered.length) {
-    list.innerHTML = `
-      <div class="empty">
-        <div class="empty-icon">📭</div>
-        <div class="empty-text">ไม่มีงานในหมวดนี้</div>
-      </div>`;
+    list.innerHTML = `<div class="empty"><div class="empty-icon">📭</div><div class="empty-text">ไม่มีงานในหมวดนี้</div></div>`;
     return;
   }
 
-  // Group by subject
   const groups = {};
   filtered.forEach(t => {
     const key = t.subject || 'ทั่วไป';
@@ -130,50 +240,27 @@ function render() {
   let html = '';
   for (const [subject, items] of Object.entries(groups)) {
     html += `<div class="category-label">${subject}</div>`;
-
     items.forEach(t => {
       const overdue = isOverdue(t);
       html += `
         <div class="task-item priority-${t.priority} ${t.done ? 'done' : ''}">
-          <div class="checkbox ${t.done ? 'checked' : ''}" onclick="toggleDone(${t.id})"></div>
+          <div class="checkbox ${t.done ? 'checked' : ''}" onclick="toggleDone('${t.id}')"></div>
           <div class="task-content">
             <div class="task-text">${escHtml(t.text)}</div>
             <div class="task-meta">
               ${t.subject ? `<span class="tag tag-subject">${escHtml(t.subject)}</span>` : ''}
               <span class="priority-badge ${priorityClass[t.priority]}">${priorityLabel[t.priority]}</span>
-              ${t.date
-                ? `<span class="tag ${overdue && !t.done ? 'tag-overdue' : 'tag-date'}">
-                     ${overdue && !t.done ? '⚠️ ' : '📅 '}${formatDate(t.date)}
-                   </span>`
-                : ''}
+              ${t.date ? `<span class="tag ${overdue && !t.done ? 'tag-overdue' : 'tag-date'}">${overdue && !t.done ? '⚠️ ' : '📅 '}${formatDate(t.date)}</span>` : ''}
             </div>
           </div>
-          <button class="btn-delete" onclick="deleteTask(${t.id})" title="ลบงาน">×</button>
+          <button class="btn-delete" onclick="deleteTask('${t.id}')" title="ลบงาน">×</button>
         </div>`;
     });
   }
-
   list.innerHTML = html;
 }
 
-// Enter key shortcut
+// Enter to add
 document.getElementById('taskInput').addEventListener('keydown', e => {
-  if (e.key === 'Enter') addTask();
+  if (e.key === 'Enter') window.addTask();
 });
-
-// Default date = today
-const todayStr = new Date().toISOString().split('T')[0];
-document.getElementById('dateInput').value = todayStr;
-
-render();
-
-// Seed example tasks on first load
-if (!tasks.length) {
-  tasks = [
-    { id: 1, text: 'ส่งรายงานวิชาเคมี เรื่องพันธะเคมี',           subject: 'เคมี',         priority: 'high',   date: todayStr, done: false, created: new Date().toISOString() },
-    { id: 2, text: 'อ่านบท 3-5 วิชาคณิตศาสตร์เพื่อเตรียมสอบ', subject: 'คณิตศาสตร์', priority: 'medium', date: '',        done: false, created: new Date().toISOString() },
-    { id: 3, text: 'ทำแบบฝึกหัด Grammar ชุดที่ 2',                subject: 'ภาษาอังกฤษ', priority: 'low',    date: '',        done: true,  created: new Date().toISOString() },
-  ];
-  save();
-  render();
-}
