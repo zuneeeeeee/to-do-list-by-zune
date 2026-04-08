@@ -22,8 +22,6 @@ import {
   onSnapshot
 } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 
-// ===== Firebase Config =====
-// ⚠️ ใส่ค่าจาก Firebase Console ของคุณตรงนี้
 const firebaseConfig = {
   apiKey: "AIzaSyAY3JsqwFz6D6Oo6W4CRmc6IQud3O45-WA",
   authDomain: "lowpass-a1e08.firebaseapp.com",
@@ -172,6 +170,37 @@ window.deleteTask = async function(id) {
   await deleteDoc(doc(db, 'tasks', id));
 };
 
+window.editTask = async function(id) {
+  const t = tasks.find(t => t.id === id);
+  if (!t) return;
+  const el = document.querySelector(`.task-text[data-id="${id}"]`);
+  if (!el) return;
+
+  // เปลี่ยนเป็น input
+  const input = document.createElement('input');
+  input.type = 'text';
+  input.value = t.text;
+  input.style.cssText = 'flex:1;background:var(--surface2);border:1px solid var(--accent);border-radius:6px;padding:4px 10px;color:var(--text);font-family:inherit;font-size:14px;outline:none;width:100%';
+  el.replaceWith(input);
+  input.focus();
+  input.select();
+
+  async function save() {
+    const newText = input.value.trim();
+    if (newText && newText !== t.text) {
+      await updateDoc(doc(db, 'tasks', id), { text: newText });
+    } else {
+      render();
+    }
+  }
+
+  input.addEventListener('keydown', e => {
+    if (e.key === 'Enter') save();
+    if (e.key === 'Escape') render();
+  });
+  input.addEventListener('blur', save);
+};
+
 // ===== Filter =====
 window.setFilter = function(f, btn) {
   currentFilter = f;
@@ -247,7 +276,7 @@ function render() {
         <div class="task-item priority-${t.priority} ${t.done ? 'done' : ''}">
           <div class="checkbox ${t.done ? 'checked' : ''}" onclick="toggleDone('${t.id}')"></div>
           <div class="task-content">
-            <div class="task-text">${escHtml(t.text)}</div>
+            <div class="task-text" data-id="${t.id}" ondblclick="editTask('${t.id}')" title="ดับเบิลคลิกเพื่อแก้ไข">${escHtml(t.text)}</div>
             <div class="task-meta">
               ${t.subject ? `<span class="tag tag-subject">${escHtml(t.subject)}</span>` : ''}
               <span class="priority-badge ${priorityClass[t.priority]}">${priorityLabel[t.priority]}</span>
